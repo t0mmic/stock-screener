@@ -9,6 +9,7 @@ const { parse } = require('csv-parse/sync');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3002;
+const IS_SERVERLESS = process.env.VERCEL === '1';
 
 // Servírování složky public (automaticky načte public/index.html)
 app.use(express.static(path.join(__dirname, 'public'), {
@@ -197,7 +198,7 @@ function loadCurrentState() {
   const resultFile = getResultFile();
   let sourceFile = fs.existsSync(resultFile) ? resultFile : null;
 
-  if (!sourceFile && fs.existsSync(LEGACY_RESULTS_FILE)) {
+  if (!sourceFile && !IS_SERVERLESS && fs.existsSync(LEGACY_RESULTS_FILE)) {
     try {
       fs.mkdirSync(RESULTS_DIR, { recursive: true });
       const legacyState = JSON.parse(
@@ -242,6 +243,8 @@ function loadCurrentState() {
 }
 
 function saveCurrentState() {
+  if (IS_SERVERLESS) return;
+
   fs.mkdirSync(RESULTS_DIR, { recursive: true });
   fs.writeFileSync(
     getResultFile(),
@@ -693,7 +696,9 @@ app.post('/api/config', (req, res) => {
       }
     }
   };
-  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2));
+  if (!IS_SERVERLESS) {
+    fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2));
+  }
   runGeneration += 1;
   isRunning = false;
   currentState = loadCurrentState();
@@ -712,11 +717,19 @@ app.post('/api/filters', (req, res) => {
     maxPe: analysisFilters.maxPe ?? '',
     minUpside: analysisFilters.minUpside ?? ''
   };
-  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2));
+  if (!IS_SERVERLESS) {
+    fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2));
+  }
   res.json(settings.exchangeSettings[exchange].analysisFilters);
 });
 
 app.post('/api/start', (req, res) => {
+  if (IS_SERVERLESS) {
+    return res.status(503).json({
+      error: 'Analýza na Vercelu není dostupná. Spusťte aplikaci lokálně přes npm start.'
+    });
+  }
+
   if (!isRunning) {
     startScreenerProcess();
   }
@@ -728,6 +741,10 @@ app.post('/api/stop', (req, res) => {
   res.json({ ok: true });
 });
 
-app.listen(PORT, () => {
-  console.log(`Webové rozhraní běží na: http://localhost:${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Webové rozhraní běží na: http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;

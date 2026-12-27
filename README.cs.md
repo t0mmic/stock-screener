@@ -34,6 +34,13 @@ Port lze změnit v souboru `.env`:
 PORT=3002
 ```
 
+## Vercel
+
+Projekt lze nasadit na Vercel jako statický dashboard s API routami. Vercel
+serverless funkce však nemůže dlouhodobě spouštět analýzu ani ukládat výsledky
+na disk. Na Vercelu proto lze zobrazit dashboard a měnit nastavení pouze v
+paměti aktuální instance; pro spuštění analýzy použijte lokální `npm start`.
+
 Soubor `.env.example` obsahuje výchozí hodnotu. `.env` je v `.gitignore`, takže se nebude ukládat do Git repozitáře.
 
 Při prvním spuštění se automaticky vytvoří seznam firem a výsledky analýzy. Pokud už jsou uložené výsledky, první analýzu je nutné spustit tlačítkem v rozhraní.

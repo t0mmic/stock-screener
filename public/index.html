@@ -355,7 +355,13 @@
 
     async function toggleScan() {
       const endpoint = currentlyRunning ? '/api/stop' : '/api/start';
-      await fetch(endpoint, { method: 'POST' });
+      const res = await fetch(endpoint, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        document.getElementById('settings-message').innerText =
+          data.error || 'Požadavek se nepodařilo odeslat.';
+        return;
+      }
       fetchConfig();
       fetchResults();
     }

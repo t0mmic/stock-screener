@@ -34,6 +34,13 @@ The port can be changed in `.env`:
 PORT=3002
 ```
 
+## Vercel
+
+The project can be deployed to Vercel as a static dashboard with API routes.
+Vercel serverless functions cannot run a long analysis or persist files to disk.
+On Vercel, the dashboard and in-memory configuration work, but analysis must
+be started locally with `npm start`.
+
 `.env.example` contains the default value. `.env` is listed in `.gitignore`, so it will not be committed to a Git repository.
 
 On the first run, the application automatically creates a company list and analysis results. If saved results already exist, start the first analysis with the button in the dashboard.
