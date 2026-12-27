@@ -48,6 +48,16 @@ Soubor `.env.example` obsahuje výchozí hodnotu. `.env` je v `.gitignore`, tak�
 
 Při prvním spuštění se automaticky vytvoří seznam firem a výsledky analýzy. Pokud už jsou uložené výsledky, první analýzu je nutné spustit tlačítkem v rozhraní.
 
+### Automatické noční analýzy
+
+Při spuštění serveru se pro burzy NYSE, Euronext a LSE nastaví denní analýza ve 2:00
+podle pražského času. Pokud server v tu dobu neběžel, analýza se spustí při dalším
+spuštění serveru. Jedna konfigurace se zpracuje jen jednou za daný den.
+
+Analýzy probíhají postupně a zapisují se do jednoho aktuálního souboru pro burzu
+a měnu. Automatické spouštění lze vypnout proměnnou
+`DISABLE_SCHEDULED_ANALYSIS=1`.
+
 ## Nastavení burzy a kapitalizace
 
 V horní části stránky lze vybrat burzu a nastavit:
@@ -160,7 +170,7 @@ Pokud akcie stojí 100 USD a analytici očekávají 125 USD, je potenciál **+25
 - `settings.json` – uložené nastavení burz, měn, kapitalizace a cache.
 - `tickers_cache/` – samostatné seznamy firem pro jednotlivé burzy, měny a limity kapitalizace.
 - `tickers_cache.json` – starý globální soubor; při prvním spuštění se přesune do `tickers_cache/`.
-- `results/` – samostatné výsledky pro jednotlivé burzy, měny a limity kapitalizace.
+- `results/` – jeden aktuální soubor výsledků pro každou burzu a měnu; změna limitu kapitalizace přepíše tento soubor.
 - `results.json` – starý soubor; při prvním spuštění se automaticky přesune do `results/`.
 
 ## Upozornění

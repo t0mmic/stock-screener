@@ -108,6 +108,24 @@ const DEFAULT_SETTINGS = {
   )
 };
 
+const SCHEDULED_ANALYSIS = {
+  NYSE: {
+    timeZone: 'Europe/Prague',
+    hour: 2,
+    minute: 0
+  },
+  Euronext: {
+    timeZone: 'Europe/Prague',
+    hour: 2,
+    minute: 0
+  },
+  LSE: {
+    timeZone: 'Europe/Prague',
+    hour: 2,
+    minute: 0
+  }
+};
+
 function loadSettings() {
   if (!fs.existsSync(SETTINGS_FILE)) return { ...DEFAULT_SETTINGS };
 
@@ -172,16 +190,102 @@ const EMPTY_STATE = {
   stocks: []
 };
 
+function getResultFileFor(exchange, currency) {
+  const safeExchange = exchange.replace(/[^a-z0-9_-]/gi, '_');
+  const safeCurrency = currency.replace(/[^a-z0-9_-]/gi, '_');
+  return path.join(RESULTS_DIR, `${safeExchange}-${safeCurrency}.json`);
+}
+
+function getLegacyResultFile(exchange, currency, minMarketCap) {
+  const safeExchange = exchange.replace(/[^a-z0-9_-]/gi, '_');
+  const safeCurrency = currency.replace(/[^a-z0-9_-]/gi, '_');
+  const safeMarketCap = String(minMarketCap).replace(/[^0-9]/g, '');
+  return path.join(RESULTS_DIR, `${safeExchange}-${safeCurrency}-${safeMarketCap}.json`);
+}
+
 function getResultFile() {
   const exchange = settings.activeExchange;
   const exchangeSettings = settings.exchangeSettings[exchange];
-  const safeExchange = exchange.replace(/[^a-z0-9_-]/gi, '_');
-  const safeCurrency = exchangeSettings.currency.replace(/[^a-z0-9_-]/gi, '_');
-  const safeMarketCap = String(exchangeSettings.minMarketCap).replace(/[^0-9]/g, '');
-  return path.join(
-    RESULTS_DIR,
-    `${safeExchange}-${safeCurrency}-${safeMarketCap}.json`
-  );
+  return getResultFileFor(exchange, exchangeSettings.currency);
+}
+
+function writeFileAtomically(filePath, contents) {
+  const temporaryFile = `${filePath}.${process.pid}-${Date.now()}.tmp`;
+
+  try {
+    fs.writeFileSync(temporaryFile, contents);
+    fs.renameSync(temporaryFile, filePath);
+  } finally {
+    if (fs.existsSync(temporaryFile)) {
+      fs.unlinkSync(temporaryFile);
+    }
+  }
+}
+
+function migrateLegacyResultFiles() {
+  if (IS_SERVERLESS || !fs.existsSync(RESULTS_DIR)) return;
+
+  const resultFiles = fs.readdirSync(RESULTS_DIR);
+
+  for (const [exchange, exchangeSettings] of Object.entries(settings.exchangeSettings)) {
+    const safeExchange = exchange.replace(/[^a-z0-9_-]/gi, '_');
+    const safeCurrency = exchangeSettings.currency.replace(/[^a-z0-9_-]/gi, '_');
+    const legacyPrefix = `${safeExchange}-${safeCurrency}-`;
+    const legacyFiles = resultFiles.filter(fileName => {
+      if (!fileName.startsWith(legacyPrefix) || !fileName.endsWith('.json')) {
+        return false;
+      }
+      const marketCap = fileName.slice(
+        legacyPrefix.length,
+        fileName.length - '.json'.length
+      );
+      return /^\d+$/.test(marketCap);
+    });
+
+    if (legacyFiles.length === 0) continue;
+
+    const resultFile = getResultFileFor(exchange, exchangeSettings.currency);
+    if (!fs.existsSync(resultFile)) {
+      const exactLegacyFile = path.basename(
+        getLegacyResultFile(
+          exchange,
+          exchangeSettings.currency,
+          exchangeSettings.minMarketCap
+        )
+      );
+      const candidates = [
+        ...legacyFiles.filter(fileName => fileName === exactLegacyFile),
+        ...legacyFiles
+          .filter(fileName => fileName !== exactLegacyFile)
+          .sort((a, b) =>
+            fs.statSync(path.join(RESULTS_DIR, b)).mtimeMs -
+            fs.statSync(path.join(RESULTS_DIR, a)).mtimeMs
+          )
+      ];
+
+      let migrated = false;
+      for (const fileName of candidates) {
+        try {
+          const sourceFile = path.join(RESULTS_DIR, fileName);
+          const sourceContents = fs.readFileSync(sourceFile);
+          JSON.parse(sourceContents.toString('utf-8'));
+          writeFileAtomically(resultFile, sourceContents);
+          migrated = true;
+          break;
+        } catch (error) {
+          console.error(`Chyba při migraci výsledků ${fileName}:`, error.message);
+        }
+      }
+
+      if (!migrated) {
+        throw new Error(`Nepodařilo se migrovat výsledky pro ${exchange}/${exchangeSettings.currency}.`);
+      }
+    }
+
+    for (const fileName of legacyFiles) {
+      fs.unlinkSync(path.join(RESULTS_DIR, fileName));
+    }
+  }
 }
 
 function getResultMetadata() {
@@ -195,6 +299,7 @@ function getResultMetadata() {
 }
 
 function loadCurrentState() {
+  migrateLegacyResultFiles();
   const resultFile = getResultFile();
   let sourceFile = fs.existsSync(resultFile) ? resultFile : null;
 
@@ -204,7 +309,7 @@ function loadCurrentState() {
       const legacyState = JSON.parse(
         fs.readFileSync(LEGACY_RESULTS_FILE, 'utf-8')
       );
-      fs.writeFileSync(
+      writeFileAtomically(
         resultFile,
         JSON.stringify({ ...legacyState, ...getResultMetadata() }, null, 2)
       );
@@ -245,16 +350,30 @@ function loadCurrentState() {
 function saveCurrentState() {
   if (IS_SERVERLESS) return;
 
-  fs.mkdirSync(RESULTS_DIR, { recursive: true });
-  fs.writeFileSync(
-    getResultFile(),
-    JSON.stringify({ ...currentState, ...getResultMetadata() }, null, 2)
+  saveStateForConfig(
+    currentState,
+    settings.activeExchange,
+    settings.exchangeSettings[settings.activeExchange].currency,
+    settings.exchangeSettings[settings.activeExchange].minMarketCap
   );
 }
 
-function getTickerCacheFile() {
-  const exchange = settings.activeExchange;
-  const exchangeSettings = settings.exchangeSettings[exchange];
+function saveStateForConfig(state, exchange, currency, minMarketCap) {
+  if (IS_SERVERLESS) return;
+
+  fs.mkdirSync(RESULTS_DIR, { recursive: true });
+  writeFileAtomically(
+    getResultFileFor(exchange, currency),
+    JSON.stringify({
+      ...state,
+      exchange,
+      currency,
+      minMarketCap
+    }, null, 2)
+  );
+}
+
+function getTickerCacheFile(exchange = settings.activeExchange, exchangeSettings = settings.exchangeSettings[exchange]) {
   const safeExchange = exchange.replace(/[^a-z0-9_-]/gi, '_');
   const safeCurrency = exchangeSettings.currency.replace(/[^a-z0-9_-]/gi, '_');
   const safeMarketCap = String(exchangeSettings.minMarketCap).replace(/[^0-9]/g, '');
@@ -264,10 +383,10 @@ function getTickerCacheFile() {
   );
 }
 
-function migrateLegacyTickerCache() {
+function migrateLegacyTickerCache(exchange = settings.activeExchange, exchangeSettings = settings.exchangeSettings[exchange]) {
   if (IS_SERVERLESS) return;
 
-  const cacheFile = getTickerCacheFile();
+  const cacheFile = getTickerCacheFile(exchange, exchangeSettings);
   if (fs.existsSync(cacheFile) || !fs.existsSync(LEGACY_CACHE_FILE)) {
     return;
   }
@@ -276,12 +395,10 @@ function migrateLegacyTickerCache() {
     const legacyCache = JSON.parse(
       fs.readFileSync(LEGACY_CACHE_FILE, 'utf-8')
     );
-    const metadata = getResultMetadata();
-
     if (
-      legacyCache.exchange === metadata.exchange &&
-      legacyCache.currency === metadata.currency &&
-      legacyCache.minMarketCap === metadata.minMarketCap
+      legacyCache.exchange === exchange &&
+      legacyCache.currency === exchangeSettings.currency &&
+      legacyCache.minMarketCap === exchangeSettings.minMarketCap
     ) {
       fs.mkdirSync(TICKER_CACHE_DIR, { recursive: true });
       fs.writeFileSync(cacheFile, JSON.stringify(legacyCache, null, 2));
@@ -424,12 +541,13 @@ async function getOfficialTickers(sourceUrl, tickerSuffix, listingExchange) {
   return rowsToTickers(rows, tickerSuffix, listingExchange);
 }
 
-async function getMarketTickers() {
-  const activeSettings = settings;
-  const exchange = activeSettings.activeExchange;
-  const exchangeSettings = activeSettings.exchangeSettings[exchange];
-  const cacheFile = getTickerCacheFile();
-  migrateLegacyTickerCache();
+async function getMarketTickers(
+  exchange = settings.activeExchange,
+  exchangeSettings = settings.exchangeSettings[exchange],
+  state = currentState
+) {
+  const cacheFile = getTickerCacheFile(exchange, exchangeSettings);
+  migrateLegacyTickerCache(exchange, exchangeSettings);
 
   if (fs.existsSync(cacheFile)) {
     const stats = fs.statSync(cacheFile);
@@ -453,7 +571,7 @@ async function getMarketTickers() {
         cachedMarketCap === exchangeSettings.minMarketCap &&
         cachedExchange === exchange &&
         cachedCurrency === exchangeSettings.currency &&
-        ageInDays < activeSettings.cacheMaxAgeDays &&
+        ageInDays < settings.cacheMaxAgeDays &&
         tickers?.length > 0
       ) {
         return tickers;
@@ -463,7 +581,7 @@ async function getMarketTickers() {
     }
   }
 
-  currentState.status = `Stahuji seznam firem z ${EXCHANGE_DEFAULTS[exchange].name}...`;
+  state.status = `Stahuji seznam firem z ${EXCHANGE_DEFAULTS[exchange].name}...`;
 
   try {
     if (!exchangeSettings.sourceUrl) {
@@ -481,7 +599,7 @@ async function getMarketTickers() {
 
     for (let i = 0; i < rawTickers.length; i += batchSize) {
       const batch = rawTickers.slice(i, i + batchSize);
-      currentState.status = `Filtruji velké firmy (${Math.min(i + batchSize, rawTickers.length)}/${rawTickers.length})...`;
+      state.status = `Filtruji velké firmy (${Math.min(i + batchSize, rawTickers.length)}/${rawTickers.length})...`;
 
       try {
         const quotes = await yahooFinance.quote(batch);
@@ -583,63 +701,300 @@ async function analyzeStock(symbol) {
   }
 }
 
-async function startScreenerProcess() {
-  if (isRunning) return;
-  isRunning = true;
-  const generation = runGeneration;
-  currentState.progress = 0;
-  currentState.status = 'Inicializuji analýzu...';
+async function runScreenerProcess({
+  exchange,
+  exchangeSettings,
+  state,
+  shouldContinue,
+  saveState,
+  stoppedStatus
+}) {
+  state.progress = 0;
+  state.status = 'Inicializuji analýzu...';
 
-  const tickers = await getMarketTickers();
-  if (generation !== runGeneration) {
-    isRunning = false;
-    return;
-  }
+  const tickers = await getMarketTickers(exchange, exchangeSettings, state);
+  if (!shouldContinue()) return false;
 
   if (tickers.length === 0) {
-    currentState.status = 'Chyba: Nepodařilo se načíst seznam akcií.';
-    isRunning = false;
-    return;
+    state.status = 'Chyba: Nepodařilo se načíst seznam akcií.';
+    return false;
   }
 
   const newResults = [];
 
   for (let i = 0; i < tickers.length; i++) {
-    if (!isRunning || generation !== runGeneration) {
-      currentState.status = 'Analýza zastavena uživatelem';
+    if (!shouldContinue()) {
+      state.status = stoppedStatus;
       break;
     }
 
     const symbol = tickers[i];
-    currentState.status = `Analyzuji [${i + 1}/${tickers.length}]: ${symbol}`;
-    currentState.progress = Math.round(((i + 1) / tickers.length) * 100);
+    state.status = `Analyzuji [${i + 1}/${tickers.length}]: ${symbol}`;
+    state.progress = Math.round(((i + 1) / tickers.length) * 100);
 
     const data = await analyzeStock(symbol);
-    if (generation !== runGeneration) {
-      isRunning = false;
-      return;
-    }
+    if (!shouldContinue()) return false;
 
     if (data) {
       newResults.push(data);
       newResults.sort((a, b) => b.score - a.score);
-      currentState.stocks = newResults;
+      state.stocks = newResults;
     }
 
     if (i % 20 === 0 || i === tickers.length - 1) {
-      currentState.lastUpdated = new Date().toLocaleString('cs-CZ');
-      saveCurrentState();
+      state.lastUpdated = new Date().toLocaleString('cs-CZ');
+      saveState(state);
     }
 
     await sleep(300);
   }
 
-  if (isRunning) {
-    currentState.status = 'Analýza dokončena';
-    currentState.lastUpdated = new Date().toLocaleString('cs-CZ');
-    saveCurrentState();
+  if (shouldContinue()) {
+    state.status = 'Analýza dokončena';
+    state.lastUpdated = new Date().toLocaleString('cs-CZ');
+    saveState(state);
+    return true;
   }
+
+  return false;
+}
+
+async function startScreenerProcess() {
+  if (isRunning) return;
+  isRunning = true;
+  const generation = runGeneration;
+  const exchange = settings.activeExchange;
+  const exchangeSettings = settings.exchangeSettings[exchange];
+
+  await runScreenerProcess({
+    exchange,
+    exchangeSettings,
+    state: currentState,
+    shouldContinue: () => isRunning && generation === runGeneration,
+    saveState: saveCurrentState,
+    stoppedStatus: 'Analýza zastavena uživatelem'
+  });
+
   isRunning = false;
+}
+
+function getZonedDateParts(date, timeZone) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(date);
+  const values = Object.fromEntries(
+    parts
+      .filter(part => part.type !== 'literal')
+      .map(part => [part.type, Number(part.value)])
+  );
+  return {
+    year: values.year,
+    month: values.month,
+    day: values.day,
+    hour: values.hour,
+    minute: values.minute,
+    second: values.second
+  };
+}
+
+function zonedTimeToUtc(localDate, timeZone) {
+  const desiredUtc = Date.UTC(
+    localDate.year,
+    localDate.month - 1,
+    localDate.day,
+    localDate.hour,
+    localDate.minute,
+    localDate.second || 0
+  );
+  let utc = desiredUtc;
+
+  for (let i = 0; i < 3; i++) {
+    const zoned = getZonedDateParts(new Date(utc), timeZone);
+    const zonedAsUtc = Date.UTC(
+      zoned.year,
+      zoned.month - 1,
+      zoned.day,
+      zoned.hour,
+      zoned.minute,
+      zoned.second
+    );
+    utc += desiredUtc - zonedAsUtc;
+  }
+
+  return new Date(utc);
+}
+
+function getScheduledOccurrence(exchange, date) {
+  const schedule = SCHEDULED_ANALYSIS[exchange];
+  const localDate = getZonedDateParts(date, schedule.timeZone);
+  return getScheduledOccurrenceForLocalDate(exchange, localDate);
+}
+
+function getScheduledOccurrenceForLocalDate(exchange, localDate) {
+  const schedule = SCHEDULED_ANALYSIS[exchange];
+  const scheduledTime = zonedTimeToUtc({
+    year: localDate.year,
+    month: localDate.month,
+    day: localDate.day,
+    hour: schedule.hour,
+    minute: schedule.minute,
+    second: 0
+  }, schedule.timeZone);
+
+  return scheduledTime;
+}
+
+function getNextScheduledOccurrence(exchange, now) {
+  const schedule = SCHEDULED_ANALYSIS[exchange];
+  const today = getScheduledOccurrence(exchange, now);
+  if (now < today) return today;
+
+  const localDate = getZonedDateParts(now, schedule.timeZone);
+  const nextLocalDay = new Date(Date.UTC(
+    localDate.year,
+    localDate.month - 1,
+    localDate.day + 1
+  ));
+  return getScheduledOccurrenceForLocalDate(exchange, {
+    year: nextLocalDay.getUTCFullYear(),
+    month: nextLocalDay.getUTCMonth() + 1,
+    day: nextLocalDay.getUTCDate()
+  });
+}
+
+function isScheduledForOccurrence(exchange, occurrence) {
+  const exchangeSettings = settings.exchangeSettings[exchange];
+  const resultFile = getResultFileFor(exchange, exchangeSettings.currency);
+
+  if (!fs.existsSync(resultFile)) return false;
+
+  try {
+    const state = JSON.parse(fs.readFileSync(resultFile, 'utf-8'));
+    return (
+      state.scheduledFor === occurrence.toISOString() &&
+      state.minMarketCap === exchangeSettings.minMarketCap
+    );
+  } catch (error) {
+    console.error(`Chyba při kontrole naplánované analýzy ${exchange}:`, error.message);
+    return false;
+  }
+}
+
+const scheduledAnalysisQueue = [];
+const queuedScheduledRuns = new Set();
+const scheduledAnalysisTimers = new Map();
+let scheduledAnalysisRunning = false;
+
+async function runScheduledAnalysis(exchange, occurrence) {
+  if (isScheduledForOccurrence(exchange, occurrence)) return;
+
+  while (isRunning && settings.activeExchange === exchange) {
+    await sleep(30 * 1000);
+  }
+
+  const exchangeSettings = settings.exchangeSettings[exchange];
+  const state = {
+    ...EMPTY_STATE,
+    exchange,
+    currency: exchangeSettings.currency,
+    minMarketCap: exchangeSettings.minMarketCap,
+    scheduledFor: occurrence.toISOString(),
+    scheduledAt: new Date().toISOString()
+  };
+
+  const saveState = (updatedState) => {
+    if (updatedState.progress !== 100) return;
+    saveStateForConfig(
+      updatedState,
+      exchange,
+      exchangeSettings.currency,
+      exchangeSettings.minMarketCap
+    );
+  };
+
+  try {
+    const completed = await runScreenerProcess({
+      exchange,
+      exchangeSettings,
+      state,
+      shouldContinue: () => true,
+      saveState,
+      stoppedStatus: 'Naplánovaná analýza zastavena'
+    });
+
+    if (completed) {
+      console.log(`Naplánovaná analýza ${exchange} dokončena.`);
+    } else {
+      console.error(`Naplánovaná analýza ${exchange} se nepodařila.`);
+    }
+  } catch (error) {
+    console.error(`Naplánovaná analýza ${exchange} selhala:`, error.message);
+  }
+}
+
+async function processScheduledAnalysisQueue() {
+  if (scheduledAnalysisRunning) return;
+  scheduledAnalysisRunning = true;
+
+  try {
+    while (scheduledAnalysisQueue.length > 0) {
+      const job = scheduledAnalysisQueue.shift();
+      queuedScheduledRuns.delete(job.key);
+      await runScheduledAnalysis(job.exchange, job.occurrence);
+    }
+  } finally {
+    scheduledAnalysisRunning = false;
+  }
+}
+
+function enqueueScheduledAnalysis(exchange, occurrence) {
+  const key = `${exchange}:${occurrence.toISOString()}`;
+  if (queuedScheduledRuns.has(key)) return;
+
+  queuedScheduledRuns.add(key);
+  scheduledAnalysisQueue.push({ key, exchange, occurrence });
+  processScheduledAnalysisQueue();
+}
+
+function scheduleNextScheduledAnalysis(exchange) {
+  const existingTimer = scheduledAnalysisTimers.get(exchange);
+  if (existingTimer) clearTimeout(existingTimer);
+
+  const now = new Date();
+  const today = getScheduledOccurrence(exchange, now);
+  let nextOccurrence;
+
+  if (now < today) {
+    nextOccurrence = today;
+  } else {
+    if (!isScheduledForOccurrence(exchange, today)) {
+      enqueueScheduledAnalysis(exchange, today);
+    }
+    nextOccurrence = getNextScheduledOccurrence(exchange, now);
+  }
+
+  const timer = setTimeout(() => {
+    enqueueScheduledAnalysis(exchange, nextOccurrence);
+    scheduleNextScheduledAnalysis(exchange);
+  }, Math.max(0, nextOccurrence.getTime() - Date.now()));
+
+  scheduledAnalysisTimers.set(exchange, timer);
+}
+
+function startScheduledAnalysisScheduler() {
+  if (IS_SERVERLESS || process.env.DISABLE_SCHEDULED_ANALYSIS === '1') return;
+
+  for (const exchange of Object.keys(SCHEDULED_ANALYSIS)) {
+    scheduleNextScheduledAnalysis(exchange);
+  }
+  console.log('Naplánované analýzy aktivní: NYSE, Euronext, LSE.');
 }
 
 app.get('/api/results', (req, res) => {
@@ -792,6 +1147,7 @@ app.post('/api/stop', (req, res) => {
 if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`Webové rozhraní běží na: http://localhost:${PORT}`);
+    startScheduledAnalysisScheduler();
   });
 }
 

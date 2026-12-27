@@ -48,6 +48,16 @@ results are loaded. This behavior is not perfect.
 
 On the first run, the application automatically creates a company list and analysis results. If saved results already exist, start the first analysis with the button in the dashboard.
 
+### Automatic nightly analyses
+
+When the server starts, it schedules a daily analysis at 02:00 Prague time for
+NYSE, Euronext, and LSE. If the server was not running at that time, the analysis
+runs when the server starts next. Each configuration is processed only once per day.
+
+Analyses run sequentially and write to one current results file per exchange and
+currency. Automatic scheduling can be disabled with
+`DISABLE_SCHEDULED_ANALYSIS=1`.
+
 ## Exchange and market-cap settings
 
 The top of the page lets you select an exchange and configure:
@@ -160,7 +170,7 @@ If a stock is priced at 100 USD and analysts expect 125 USD, the upside is **+25
 - `settings.json` – saved exchange, currency, market-cap, and cache settings.
 - `tickers_cache/` – separate company lists for each exchange, currency, and market-cap threshold.
 - `tickers_cache.json` – legacy global file; on first startup it is moved into `tickers_cache/`.
-- `results/` – separate results for each exchange, currency, and market-cap threshold.
+- `results/` – one current results file for each exchange and currency; changing the market-cap threshold overwrites that file.
 - `results.json` – legacy file; on first startup it is automatically moved into `results/`.
 
 ## Disclaimer
