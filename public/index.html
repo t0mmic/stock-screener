@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stock Screener Dashboard</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: #0f172a;
+      color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.5;
+    }
+    .container { max-width: 1280px; margin: 0 auto; padding: 2rem 1rem; }
+    .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 2rem; }
+    .title { font-size: 1.875rem; font-weight: 700; color: #34d399; }
+    .subtitle { color: #94a3b8; font-size: 0.875rem; margin-top: 0.25rem; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+    .btn {
+      padding: 0.75rem 1.25rem;
+      border-radius: 0.75rem;
+      font-weight: 600;
+      font-size: 0.875rem;
+      border: none;
+      cursor: pointer;
+      color: #fff;
+      transition: background-color 0.2s;
+    }
+    .btn-start { background-color: #059669; }
+    .btn-start:hover { background-color: #10b981; }
+    .btn-stop { background-color: #e11d48; }
+    .btn-stop:hover { background-color: #f43f5e; }
+    .btn-reset { background-color: #334155; padding: 0.5rem 0.75rem; font-size: 0.75rem; }
+    .btn-reset:hover { background-color: #475569; }
+    .status-box {
+      background-color: #1e293b;
+      padding: 1rem;
+      border-radius: 0.75rem;
+      border: 1px solid #334155;
+      min-width: 280px;
+    }
+    .status-top { display: flex; justify-content: space-between; font-size: 0.75rem; color: #94a3b8; margin-bottom: 0.35rem; }
+    .progress-bg { width: 100%; background-color: #334155; border-radius: 9999px; height: 0.625rem; margin-bottom: 0.5rem; overflow: hidden; }
+    .progress-fill { background-color: #10b981; height: 100%; transition: width 0.4s ease; width: 0%; }
+    .status-time { font-size: 0.7rem; color: #64748b; text-align: right; }
+    .filters {
+      background-color: #1e293b;
+      padding: 1.25rem;
+      border-radius: 0.75rem;
+      border: 1px solid #334155;
+      margin-bottom: 1.5rem;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 1rem;
+      align-items: end;
+    }
+    .settings {
+      background-color: #1e293b;
+      padding: 1.25rem;
+      border-radius: 0.75rem;
+      border: 1px solid #334155;
+      margin-bottom: 1.5rem;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+      align-items: end;
+    }
+    .settings-title { grid-column: 1 / -1; font-size: 1rem; color: #e2e8f0; }
+    .settings-help { grid-column: 1 / -1; color: #94a3b8; font-size: 0.75rem; }
+    .settings-message { color: #34d399; font-size: 0.75rem; min-height: 1.125rem; }
+    .filter-group label { display: block; font-size: 0.75rem; color: #94a3b8; margin-bottom: 0.25rem; }
+    .filter-group input, .filter-group select {
+      width: 100%;
+      background-color: #0f172a;
+      border: 1px solid #334155;
+      color: #f1f5f9;
+      border-radius: 0.5rem;
+      padding: 0.5rem 0.75rem;
+      font-size: 0.875rem;
+    }
+    .filter-group input:focus, .filter-group select:focus { outline: none; border-color: #10b981; }
+    .filter-actions { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+    .count-box { text-align: right; font-size: 0.75rem; color: #94a3b8; }
+    .count-box strong { color: #fff; font-size: 1rem; }
+    .table-wrap {
+      background-color: #1e293b;
+      border-radius: 0.75rem;
+      border: 1px solid #334155;
+      overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    thead { background-color: rgba(2, 6, 23, 0.5); color: #94a3b8; font-size: 0.75rem; text-transform: uppercase; border-bottom: 1px solid #334155; }
+    th { padding: 1rem; cursor: pointer; user-select: none; white-space: nowrap; }
+    th:hover { color: #fff; }
+    td { padding: 1rem; border-bottom: 1px solid rgba(51, 65, 85, 0.5); font-size: 0.875rem; }
+    tbody tr:hover { background-color: rgba(51, 65, 85, 0.3); }
+    .symbol { font-weight: 700; color: #fff; font-size: 1rem; }
+    .company { font-size: 0.75rem; color: #94a3b8; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .green { color: #34d399; font-weight: 700; }
+    .score-badge { padding: 0.25rem 0.75rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 700; display: inline-block; }
+    .score-100 { background-color: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
+    .score-75 { background-color: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
+    .score-50 { background-color: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+    .tag { display: inline-block; background-color: #334155; color: #e2e8f0; font-size: 0.75rem; padding: 0.2rem 0.5rem; border-radius: 0.375rem; margin: 0.1rem; }
+    .link-btn {
+      display: inline-block;
+      background-color: #334155;
+      color: #fff;
+      text-decoration: none;
+      font-size: 0.75rem;
+      padding: 0.4rem 0.75rem;
+      border-radius: 0.5rem;
+    }
+    .link-btn:hover { background-color: #475569; }
+    .empty { text-align: center; padding: 2rem; color: #64748b; }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1 class="title">Stock Screener Dashboard</h1>
+        <p class="subtitle" id="market-cap-subtitle">Automatický výběr podhodnocených akcií (USA)</p>
+      </div>
+      
+      <div class="settings">
+        <h2 class="settings-title">Nastavení analýzy</h2>
+        <div class="filter-group">
+          <label for="exchange-input">Burza</label>
+          <select id="exchange-input" onchange="selectExchange()"></select>
+        </div>
+        <div class="filter-group">
+          <label for="currency-input">Měna kapitalizace</label>
+          <input type="text" id="currency-input" maxlength="3" placeholder="GBP">
+        </div>
+        <div class="filter-group">
+          <label for="market-cap-input">Minimální kapitalizace v měně burzy</label>
+          <input type="number" id="market-cap-input" min="0" step="1000000">
+        </div>
+        <div class="filter-group">
+          <label for="ticker-suffix-input">Yahoo přípona tickeru</label>
+          <input type="text" id="ticker-suffix-input" placeholder=".L">
+        </div>
+        <div class="filter-group">
+          <label for="source-url-input">Přímá URL oficiálního seznamu</label>
+          <input type="url" id="source-url-input" placeholder="https://.../list.csv">
+        </div>
+        <div class="filter-group">
+          <label for="cache-age-input">Maximální stáří cache (dny)</label>
+          <input type="number" id="cache-age-input" min="1" step="1">
+        </div>
+        <div>
+          <button class="btn btn-start" onclick="saveConfig()">Uložit nastavení</button>
+          <div id="settings-message" class="settings-message"></div>
+        </div>
+        <p class="settings-help">Zadejte přímou URL CSV, JSON nebo XLSX oficiálního seznamu burzy. Kapitalizace se vždy porovnává v měně zvolené burzy. Změna burzy, měny nebo limitu zneplatní starou cache.</p>
+      </div>
+
+      <div class="controls">
+        <button id="action-btn" class="btn btn-start" onclick="toggleScan()">Spustit novou analýzu</button>
+
+        <div class="status-box">
+          <div class="status-top">
+            <span id="status-text">Načítám stav...</span>
+            <span id="progress-pct">0%</span>
+          </div>
+          <div class="progress-bg">
+            <div id="progress-bar" class="progress-fill"></div>
+          </div>
+          <div class="status-time">Aktualizováno: <span id="last-updated">-</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="filters">
+      <div class="filter-group">
+        <label for="search-input">Ticker / Název</label>
+        <input type="text" id="search-input" placeholder="Např. AAPL...">
+      </div>
+
+      <div class="filter-group">
+        <label for="score-filter">Minimální skóre</label>
+        <select id="score-filter">
+          <option value="0">0+ bodů (Vše)</option>
+          <option value="25">25+ bodů (Nízké)</option>
+          <option value="50">50+ bodů (Střední)</option>
+          <option value="75">75+ bodů (Silné)</option>
+          <option value="100">100 bodů (Top)</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label for="rsi-filter">Max. RSI (přeprodanost)</label>
+        <input type="number" id="rsi-filter" placeholder="Např. 35" min="0" max="100">
+      </div>
+
+      <div class="filter-group">
+        <label for="pe-filter">Max. Forward P/E</label>
+        <input type="number" id="pe-filter" placeholder="Např. 15" min="0">
+      </div>
+
+      <div class="filter-group">
+        <label for="upside-filter">Min. potenciál (%)</label>
+        <input type="number" id="upside-filter" placeholder="Např. 20">
+      </div>
+
+      <div class="filter-actions">
+        <button class="btn btn-reset" onclick="resetFilters()">Resetovat</button>
+        <div class="count-box">
+          Nalezeno:<br><strong id="count-display">0</strong> akcií
+        </div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th onclick="sortBy('symbol')">Ticker &amp; Firma <span id="sort-symbol"></span></th>
+            <th onclick="sortBy('price')">Cena <span id="sort-price"></span></th>
+            <th onclick="sortBy('score')">Skóre <span id="sort-score">↓</span></th>
+            <th onclick="sortBy('rsi')">RSI (14) <span id="sort-rsi"></span></th>
+            <th onclick="sortBy('pe')">Forward P/E <span id="sort-pe"></span></th>
+            <th onclick="sortBy('upside')">Potenciál <span id="sort-upside"></span></th>
+            <th>Signály k nákupu</th>
+            <th style="text-align: right;">Graf</th>
+          </tr>
+        </thead>
+        <tbody id="stocks-table">
+          <tr><td colspan="8" class="empty">Načítám data...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    let allStocks = [];
+    let currentlyRunning = false;
+    let currentSort = { field: 'score', asc: false };
+    let currentConfig = null;
+    let filterSaveTimer = null;
+
+    async function fetchConfig() {
+      try {
+        const res = await fetch('/api/config', { cache: 'no-store' });
+        const data = await res.json();
+        currentConfig = data;
+        document.getElementById('cache-age-input').value = data.cacheMaxAgeDays;
+        const exchangeInput = document.getElementById('exchange-input');
+        exchangeInput.innerHTML = Object.entries(data.exchanges)
+          .map(([id, exchange]) => `<option value="${id}">${exchange.name} (${id})</option>`)
+          .join('');
+        exchangeInput.value = data.activeExchange;
+        loadExchangeConfig();
+      } catch (e) {
+        document.getElementById('settings-message').innerText = 'Nastavení se nepodařilo načíst.';
+      }
+    }
+
+    function loadExchangeConfig() {
+      if (!currentConfig) return;
+      const exchange = document.getElementById('exchange-input').value;
+      const config = currentConfig.exchangeSettings[exchange];
+      document.getElementById('market-cap-input').value = config.minMarketCap;
+      document.getElementById('currency-input').value = config.currency;
+      document.getElementById('ticker-suffix-input').value = config.tickerSuffix;
+      document.getElementById('source-url-input').value = config.sourceUrl;
+      loadAnalysisFilters(config.analysisFilters);
+      updateSubtitle(exchange, config);
+    }
+
+    function loadAnalysisFilters(filters) {
+      document.getElementById('search-input').value = filters.search || '';
+      document.getElementById('score-filter').value = String(filters.minScore || 50);
+      document.getElementById('rsi-filter').value = filters.maxRsi ?? '';
+      document.getElementById('pe-filter').value = filters.maxPe ?? '';
+      document.getElementById('upside-filter').value = filters.minUpside ?? '';
+      renderTable();
+    }
+
+    function getAnalysisFilters() {
+      return {
+        search: document.getElementById('search-input').value,
+        minScore: Number(document.getElementById('score-filter').value),
+        maxRsi: document.getElementById('rsi-filter').value,
+        maxPe: document.getElementById('pe-filter').value,
+        minUpside: document.getElementById('upside-filter').value
+      };
+    }
+
+    async function persistAnalysisFilters() {
+      try {
+        await fetch('/api/filters', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ analysisFilters: getAnalysisFilters() })
+        });
+      } catch (e) {
+        console.error('Chyba ukládání filtrů:', e);
+      }
+    }
+
+    function saveAnalysisFilters() {
+      clearTimeout(filterSaveTimer);
+      filterSaveTimer = setTimeout(persistAnalysisFilters, 300);
+    }
+
+    async function selectExchange() {
+      clearTimeout(filterSaveTimer);
+      await persistAnalysisFilters();
+      loadExchangeConfig();
+      await saveConfig();
+    }
+
+    function updateSubtitle(exchange, config) {
+      const exchangeName = currentConfig.exchanges[exchange].name;
+      document.getElementById('market-cap-subtitle').innerText =
+        `Automatický výběr akcií (${exchangeName}, Market Cap > ${Number(config.minMarketCap).toLocaleString('cs-CZ')} ${config.currency})`;
+    }
+
+    async function saveConfig() {
+      const message = document.getElementById('settings-message');
+      const minMarketCap = Number(document.getElementById('market-cap-input').value);
+      const cacheMaxAgeDays = Number(document.getElementById('cache-age-input').value);
+      const activeExchange = document.getElementById('exchange-input').value;
+      const exchangeConfig = {
+        minMarketCap,
+        currency: document.getElementById('currency-input').value,
+        tickerSuffix: document.getElementById('ticker-suffix-input').value,
+        sourceUrl: document.getElementById('source-url-input').value,
+        analysisFilters: getAnalysisFilters()
+      };
+
+      try {
+        const res = await fetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          cache: 'no-store',
+          body: JSON.stringify({ activeExchange, exchangeConfig, cacheMaxAgeDays })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Nastavení se nepodařilo uložit.');
+
+        message.innerText = 'Nastavení bylo uložené.';
+        currentConfig = data;
+        updateSubtitle(activeExchange, data.exchangeSettings[activeExchange]);
+        await fetchResults();
+      } catch (e) {
+        message.innerText = e.message;
+      }
+    }
+
+    async function toggleScan() {
+      const endpoint = currentlyRunning ? '/api/stop' : '/api/start';
+      await fetch(endpoint, { method: 'POST' });
+      fetchConfig();
+      fetchResults();
+    }
+
+    function resetFilters() {
+      document.getElementById('search-input').value = '';
+      document.getElementById('score-filter').value = '0';
+      document.getElementById('rsi-filter').value = '';
+      document.getElementById('pe-filter').value = '';
+      document.getElementById('upside-filter').value = '';
+      renderTable();
+      saveAnalysisFilters();
+    }
+
+    function sortBy(field) {
+      if (currentSort.field === field) {
+        currentSort.asc = !currentSort.asc;
+      } else {
+        currentSort.field = field;
+        currentSort.asc = (field === 'rsi' || field === 'pe' || field === 'symbol');
+      }
+      renderTable();
+    }
+
+    async function fetchResults() {
+      try {
+        const res = await fetch('/api/results', { cache: 'no-store' });
+        const data = await res.json();
+        
+        currentlyRunning = data.isRunning;
+        const btn = document.getElementById('action-btn');
+        if (currentlyRunning) {
+          btn.innerText = 'Zastavit analýzu';
+          btn.className = 'btn btn-stop';
+        } else {
+          btn.innerText = 'Spustit novou analýzu';
+          btn.className = 'btn btn-start';
+        }
+
+        document.getElementById('status-text').innerText = data.status;
+        document.getElementById('progress-pct').innerText = data.progress + '%';
+        document.getElementById('progress-bar').style.width = data.progress + '%';
+        document.getElementById('last-updated').innerText = data.lastUpdated;
+        
+        allStocks = data.stocks || [];
+        renderTable();
+      } catch (e) {
+        console.error('Chyba načítání dat:', e);
+      }
+    }
+
+    function renderTable() {
+      const search = document.getElementById('search-input').value.toLowerCase();
+      const minScore = Number(document.getElementById('score-filter').value);
+      const maxRsi = document.getElementById('rsi-filter').value !== '' ? Number(document.getElementById('rsi-filter').value) : Infinity;
+      const maxPe = document.getElementById('pe-filter').value !== '' ? Number(document.getElementById('pe-filter').value) : Infinity;
+      const minUpside = document.getElementById('upside-filter').value !== '' ? Number(document.getElementById('upside-filter').value) : -Infinity;
+
+      let filtered = allStocks.filter(s => {
+        const matchesSearch = s.symbol.toLowerCase().includes(search) || s.name.toLowerCase().includes(search);
+        const matchesScore = s.score >= minScore;
+        const matchesRsi = s.rsi !== null ? s.rsi <= maxRsi : maxRsi === Infinity;
+        const matchesPe = s.pe !== null ? s.pe <= maxPe : maxPe === Infinity;
+        const matchesUpside = (s.upside ?? 0) >= minUpside;
+        return matchesSearch && matchesScore && matchesRsi && matchesPe && matchesUpside;
+      });
+
+      filtered.sort((a, b) => {
+        let valA = a[currentSort.field];
+        let valB = b[currentSort.field];
+        if (valA === null) valA = currentSort.asc ? Infinity : -Infinity;
+        if (valB === null) valB = currentSort.asc ? Infinity : -Infinity;
+        if (typeof valA === 'string') {
+          return currentSort.asc ? valA.localeCompare(valB) : valB.localeCompare(valA);
+        }
+        return currentSort.asc ? valA - valB : valB - valA;
+      });
+
+      ['symbol', 'price', 'score', 'rsi', 'pe', 'upside'].forEach(col => {
+        const el = document.getElementById('sort-' + col);
+        if (el) el.innerText = currentSort.field === col ? (currentSort.asc ? '↑' : '↓') : '';
+      });
+
+      document.getElementById('count-display').innerText = filtered.length;
+      const tbody = document.getElementById('stocks-table');
+
+      if (filtered.length === 0) {
+        const hiddenMessage = allStocks.length > 0
+          ? ` ${allStocks.length} načtených akcií je skrytých aktuálními filtry.`
+          : '';
+        tbody.innerHTML = '<tr><td colspan="8" class="empty">Žádné akcie neodpovídají zadaným filtrům.' + hiddenMessage + '</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(stock => {
+        const scoreClass = stock.score === 100 ? 'score-100' : stock.score >= 75 ? 'score-75' : 'score-50';
+        const badges = stock.reasons.map(r => '<span class="tag">' + r + '</span>').join('');
+        const yahooUrl = 'https://finance.yahoo.com/quote/' + stock.symbol;
+
+        return '<tr>' +
+          '<td><div class="symbol">' + stock.symbol + '</div><div class="company">' + stock.name + '</div></td>' +
+          '<td class="mono">$' + stock.price.toFixed(2) + '</td>' +
+          '<td><span class="score-badge ' + scoreClass + '">' + stock.score + ' / 100</span></td>' +
+          '<td class="mono ' + (stock.rsi !== null && stock.rsi < 35 ? 'green' : '') + '">' + (stock.rsi ?? 'N/A') + '</td>' +
+          '<td class="mono">' + (stock.pe ?? 'N/A') + '</td>' +
+          '<td class="mono ' + (stock.upside > 15 ? 'green' : '') + '">+' + stock.upside + '%</td>' +
+          '<td>' + badges + '</td>' +
+          '<td style="text-align: right;"><a href="' + yahooUrl + '" target="_blank" class="link-btn">Yahoo</a></td>' +
+        '</tr>';
+      }).join('');
+    }
+
+    ['search-input', 'score-filter', 'rsi-filter', 'pe-filter', 'upside-filter'].forEach(id => {
+      document.getElementById(id).addEventListener('input', () => {
+        renderTable();
+        saveAnalysisFilters();
+      });
+    });
+
+    fetchConfig();
+    fetchResults();
+    setInterval(fetchResults, 3000);
+  </script>
+</body>
+</html>

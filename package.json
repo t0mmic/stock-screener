@@ -1,0 +1,29 @@
+{
+  "name": "stock-screener",
+  "version": "1.0.0",
+  "description": "Automatický vyhledávač podhodnocených akcií s analýzou fundamentů a technických indikátorů",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [
+    "stocks",
+    "screener",
+    "finance",
+    "yahoo-finance",
+    "trading"
+  ],
+  "author": "",
+  "license": "ISC",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "csv-parse": "^7.0.3",
+    "dotenv": "^18.0.10",
+    "express": "^5.2.1",
+    "read-excel-file": "^9.3.32",
+    "technicalindicators": "^3.1.0",
+    "yahoo-finance2": "^4.1.0"
+  }
+}

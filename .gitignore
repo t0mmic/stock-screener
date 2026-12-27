@@ -1,0 +1,8 @@
+node_modules/
+.env
+settings.json
+tickers_cache.json
+tickers_cache/
+results.json
+results/
+*.log
