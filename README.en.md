@@ -37,9 +37,9 @@ PORT=3002
 ## Vercel
 
 The project can be deployed to Vercel as a static dashboard with API routes.
-Vercel serverless functions cannot run a long analysis or persist files to disk.
-On Vercel, the dashboard and in-memory configuration work, but analysis must
-be started locally with `npm start`.
+On Vercel, analysis runs in small batches so it stays within the serverless
+timeout. Results are kept only in the open page and disappear after reload.
+Local `npm start` still provides persistent settings and results.
 
 `.env.example` contains the default value. `.env` is listed in `.gitignore`, so it will not be committed to a Git repository.
 

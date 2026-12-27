@@ -242,6 +242,8 @@
     let currentSort = { field: 'score', asc: false };
     let currentConfig = null;
     let filterSaveTimer = null;
+    let serverlessAnalysisAbort = false;
+    let serverlessRunning = false;
 
     async function fetchConfig() {
       try {
@@ -355,15 +357,85 @@
 
     async function toggleScan() {
       const endpoint = currentlyRunning ? '/api/stop' : '/api/start';
-      const res = await fetch(endpoint, { method: 'POST' });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      try {
+        if (currentlyRunning && serverlessRunning) {
+          serverlessAnalysisAbort = true;
+          await fetch(endpoint, { method: 'POST' });
+          return;
+        }
+
+        const res = await fetch(endpoint, { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          document.getElementById('settings-message').innerText =
+            data.error || 'Požadavek se nepodařilo odeslat.';
+          return;
+        }
+
+        if (data.serverless) {
+          serverlessAnalysisAbort = false;
+          serverlessRunning = true;
+          try {
+            await runServerlessAnalysis(data.tickers);
+          } finally {
+            serverlessRunning = false;
+          }
+        } else {
+          fetchConfig();
+          fetchResults();
+        }
+      } catch (e) {
         document.getElementById('settings-message').innerText =
-          data.error || 'Požadavek se nepodařilo odeslat.';
-        return;
+          'Analýzu se nepodařilo spustit.';
       }
-      fetchConfig();
-      fetchResults();
+    }
+
+    async function runServerlessAnalysis(tickers) {
+      const batchSize = 5;
+      const stocks = [];
+
+      applyResultData({
+        isRunning: true,
+        status: 'Spouštím analýzu...',
+        progress: 0,
+        lastUpdated: '-',
+        stocks
+      });
+
+      for (let i = 0; i < tickers.length; i += batchSize) {
+        if (serverlessAnalysisAbort) break;
+
+        const symbols = tickers.slice(i, i + batchSize);
+        const res = await fetch('/api/analyze-batch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ symbols })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Analýzu se nepodařilo dokončit.');
+        }
+
+        stocks.push(...(data.stocks || []));
+        stocks.sort((a, b) => b.score - a.score);
+        applyResultData({
+          isRunning: true,
+          status: `Analyzuji [${Math.min(i + batchSize, tickers.length)}/${tickers.length}]`,
+          progress: Math.round(Math.min(i + batchSize, tickers.length) / tickers.length * 100),
+          lastUpdated: new Date().toLocaleString('cs-CZ'),
+          stocks
+        });
+      }
+
+      applyResultData({
+        isRunning: false,
+        status: serverlessAnalysisAbort
+          ? 'Analýza zastavena uživatelem'
+          : 'Analýza dokončena',
+        progress: serverlessAnalysisAbort ? 0 : 100,
+        lastUpdated: new Date().toLocaleString('cs-CZ'),
+        stocks
+      });
     }
 
     function resetFilters() {
@@ -391,26 +463,30 @@
         const res = await fetch('/api/results', { cache: 'no-store' });
         const data = await res.json();
         
-        currentlyRunning = data.isRunning;
-        const btn = document.getElementById('action-btn');
-        if (currentlyRunning) {
-          btn.innerText = 'Zastavit analýzu';
-          btn.className = 'btn btn-stop';
-        } else {
-          btn.innerText = 'Spustit novou analýzu';
-          btn.className = 'btn btn-start';
-        }
-
-        document.getElementById('status-text').innerText = data.status;
-        document.getElementById('progress-pct').innerText = data.progress + '%';
-        document.getElementById('progress-bar').style.width = data.progress + '%';
-        document.getElementById('last-updated').innerText = data.lastUpdated;
-        
-        allStocks = data.stocks || [];
-        renderTable();
+        applyResultData(data);
       } catch (e) {
         console.error('Chyba načítání dat:', e);
       }
+    }
+
+    function applyResultData(data) {
+      currentlyRunning = data.isRunning;
+      const btn = document.getElementById('action-btn');
+      if (currentlyRunning) {
+        btn.innerText = 'Zastavit analýzu';
+        btn.className = 'btn btn-stop';
+      } else {
+        btn.innerText = 'Spustit novou analýzu';
+        btn.className = 'btn btn-start';
+      }
+
+      document.getElementById('status-text').innerText = data.status;
+      document.getElementById('progress-pct').innerText = data.progress + '%';
+      document.getElementById('progress-bar').style.width = data.progress + '%';
+      document.getElementById('last-updated').innerText = data.lastUpdated;
+
+      allStocks = data.stocks || [];
+      renderTable();
     }
 
     function renderTable() {

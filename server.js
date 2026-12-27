@@ -265,6 +265,8 @@ function getTickerCacheFile() {
 }
 
 function migrateLegacyTickerCache() {
+  if (IS_SERVERLESS) return;
+
   const cacheFile = getTickerCacheFile();
   if (fs.existsSync(cacheFile) || !fs.existsSync(LEGACY_CACHE_FILE)) {
     return;
@@ -497,7 +499,7 @@ async function getMarketTickers() {
       await sleep(200);
     }
 
-    if (filteredTickers.length > 0) {
+    if (!IS_SERVERLESS && filteredTickers.length > 0) {
       fs.mkdirSync(TICKER_CACHE_DIR, { recursive: true });
       fs.writeFileSync(cacheFile, JSON.stringify({
         dataVersion: TICKER_CACHE_VERSION,
@@ -725,15 +727,61 @@ app.post('/api/filters', (req, res) => {
 
 app.post('/api/start', (req, res) => {
   if (IS_SERVERLESS) {
-    return res.status(503).json({
-      error: 'Analýza na Vercelu není dostupná. Spusťte aplikaci lokálně přes npm start.'
-    });
+    getMarketTickers()
+      .then((tickers) => {
+        if (tickers.length === 0) {
+          return res.status(503).json({
+            error: 'Nepodařilo se načíst seznam akcií.'
+          });
+        }
+
+        res.json({
+          serverless: true,
+          tickers,
+          status: 'Připraveno k analýze',
+          progress: 0,
+          stocks: []
+        });
+      })
+      .catch((error) => {
+        console.error('Chyba při inicializaci analýzy:', error.message);
+        res.status(500).json({ error: 'Analýzu se nepodařilo inicializovat.' });
+      });
+    return;
   }
 
   if (!isRunning) {
     startScreenerProcess();
   }
   res.json({ ok: true });
+});
+
+app.post('/api/analyze-batch', async (req, res) => {
+  if (!IS_SERVERLESS) {
+    return res.status(404).json({ error: 'Endpoint je dostupný pouze na Vercelu.' });
+  }
+
+  const symbols = Array.isArray(req.body?.symbols)
+    ? req.body.symbols.slice(0, 10)
+    : [];
+
+  if (
+    symbols.length === 0 ||
+    symbols.some(symbol =>
+      typeof symbol !== 'string' ||
+      !/^[A-Z0-9][A-Z0-9.^=-]*$/i.test(symbol)
+    )
+  ) {
+    return res.status(400).json({ error: 'Neplatný seznam tickerů.' });
+  }
+
+  const stocks = [];
+  for (const symbol of symbols) {
+    const stock = await analyzeStock(symbol);
+    if (stock) stocks.push(stock);
+  }
+
+  res.json({ stocks });
 });
 
 app.post('/api/stop', (req, res) => {

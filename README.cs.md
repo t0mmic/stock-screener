@@ -36,10 +36,10 @@ PORT=3002
 
 ## Vercel
 
-Projekt lze nasadit na Vercel jako statický dashboard s API routami. Vercel
-serverless funkce však nemůže dlouhodobě spouštět analýzu ani ukládat výsledky
-na disk. Na Vercelu proto lze zobrazit dashboard a měnit nastavení pouze v
-paměti aktuální instance; pro spuštění analýzy použijte lokální `npm start`.
+Projekt lze nasadit na Vercel jako statický dashboard s API routami. Analýza
+se na Vercelu provádí po menších dávkách, aby nepřekročila serverless timeout.
+Výsledky jsou uchovány pouze v otevřené stránce a po obnovení stránky zmizí.
+Lokální `npm start` stále nabízí trvalé ukládání nastavení a výsledků.
 
 Soubor `.env.example` obsahuje výchozí hodnotu. `.env` je v `.gitignore`, takže se nebude ukládat do Git repozitáře.
 
