@@ -375,11 +375,7 @@
         if (data.serverless) {
           serverlessAnalysisAbort = false;
           serverlessRunning = true;
-          try {
-            await runServerlessAnalysis(data.tickers);
-          } finally {
-            serverlessRunning = false;
-          }
+          await runServerlessAnalysis(data.tickers);
         } else {
           fetchConfig();
           fetchResults();
@@ -459,6 +455,8 @@
     }
 
     async function fetchResults() {
+      if (serverlessRunning) return;
+
       try {
         const res = await fetch('/api/results', { cache: 'no-store' });
         const data = await res.json();
