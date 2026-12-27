@@ -40,6 +40,9 @@ The project can be deployed to Vercel as a static dashboard with API routes.
 On Vercel, analysis runs in small batches so it stays within the serverless
 timeout. Results are kept only in the open page and disappear after reload.
 Local `npm start` still provides persistent settings and results.
+Sometimes the page needs to be refreshed. While analysis is loading, the
+result count can move back by a few items and then forward again before all
+results are loaded. This behavior is not perfect.
 
 `.env.example` contains the default value. `.env` is listed in `.gitignore`, so it will not be committed to a Git repository.
 

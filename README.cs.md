@@ -40,6 +40,9 @@ Projekt lze nasadit na Vercel jako statický dashboard s API routami. Analýza
 se na Vercelu provádí po menších dávkách, aby nepřekročila serverless timeout.
 Výsledky jsou uchovány pouze v otevřené stránce a po obnovení stránky zmizí.
 Lokální `npm start` stále nabízí trvalé ukládání nastavení a výsledků.
+Někdy je nutné stránku obnovit. Při načítání analýzy se počet výsledků může
+vrátit o pár kusů zpět a zase se o něco posunout vpřed, než se načte vše.
+Toto chování není dokonalé.
 
 Soubor `.env.example` obsahuje výchozí hodnotu. `.env` je v `.gitignore`, takže se nebude ukládat do Git repozitáře.
 
