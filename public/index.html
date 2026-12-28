@@ -313,6 +313,7 @@
     async function selectExchange() {
       clearTimeout(filterSaveTimer);
       await persistAnalysisFilters();
+      allStocks = [];
       loadExchangeConfig();
       await saveConfig();
     }
