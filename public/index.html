@@ -522,6 +522,7 @@
 
       document.getElementById('count-display').innerText = filtered.length;
       const tbody = document.getElementById('stocks-table');
+      const currency = currentConfig?.exchangeSettings?.[currentConfig.activeExchange]?.currency || 'USD';
 
       if (filtered.length === 0) {
         const hiddenMessage = allStocks.length > 0
@@ -538,7 +539,7 @@
 
         return '<tr>' +
           '<td><div class="symbol">' + stock.symbol + '</div><div class="company">' + stock.name + '</div></td>' +
-          '<td class="mono">$' + stock.price.toFixed(2) + '</td>' +
+          '<td class="mono">' + currency + ' ' + stock.price.toFixed(2) + '</td>' +
           '<td><span class="score-badge ' + scoreClass + '">' + stock.score + ' / 100</span></td>' +
           '<td class="mono ' + (stock.rsi !== null && stock.rsi < 35 ? 'green' : '') + '">' + (stock.rsi ?? 'N/A') + '</td>' +
           '<td class="mono">' + (stock.pe ?? 'N/A') + '</td>' +
