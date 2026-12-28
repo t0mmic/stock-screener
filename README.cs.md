@@ -50,9 +50,10 @@ Při prvním spuštění se automaticky vytvoří seznam firem a výsledky anal�
 
 ### Automatické noční analýzy
 
-Při spuštění serveru se pro burzy NYSE, Euronext a LSE nastaví denní analýza ve 2:00
-podle pražského času. Pokud server v tu dobu neběžel, analýza se spustí při dalším
-spuštění serveru. Jedna konfigurace se zpracuje jen jednou za daný den.
+Při spuštění serveru se pro burzy NYSE, NYSE American, NASDAQ, Euronext a LSE
+nastaví denní analýza ve 2:00 podle pražského času. Pokud server v tu dobu neběžel,
+analýza se spustí při dalším spuštění serveru. Jedna konfigurace se zpracuje jen
+jednou za daný den.
 
 Analýzy probíhají postupně a zapisují se do jednoho aktuálního souboru pro burzu
 a měnu. Automatické spouštění lze vypnout proměnnou
@@ -80,6 +81,7 @@ Analýza se automaticky nespouští při spuštění serveru. Spustí se až po 
 
 - NASDAQ: `https://nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt`
 - NYSE: `https://nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt`
+- NYSE American: `https://nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt`
 - LSE / XLON: `https://docs.londonstockexchange.com/reports/instruments/latest.json`
 - Euronext Paris: `https://live.euronext.com/en/product_directory/data/stocks-all-places/download?mics=XPAR`
 - JPX: `https://www.jpx.co.jp/english/markets/statistics-equities/misc/tvdivq0000001vg2-att/data_e.xlsx`

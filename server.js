@@ -37,12 +37,21 @@ const EXCHANGE_DEFAULTS = {
     name: 'NASDAQ',
     currency: 'USD',
     tickerSuffix: '',
+    listingExchange: 'Q',
     sourceUrl: 'https://nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt'
   },
   NYSE: {
     name: 'New York Stock Exchange',
     currency: 'USD',
     tickerSuffix: '',
+    listingExchange: 'N',
+    sourceUrl: 'https://nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt'
+  },
+  NYSE_AMERICAN: {
+    name: 'NYSE American',
+    currency: 'USD',
+    tickerSuffix: '',
+    listingExchange: 'A',
     sourceUrl: 'https://nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt'
   },
   LSE: {
@@ -114,12 +123,22 @@ const SCHEDULED_ANALYSIS = {
     hour: 2,
     minute: 0
   },
+  NYSE_AMERICAN: {
+    timeZone: 'Europe/Prague',
+    hour: 2,
+    minute: 0
+  },
   Euronext: {
     timeZone: 'Europe/Prague',
     hour: 2,
     minute: 0
   },
   LSE: {
+    timeZone: 'Europe/Prague',
+    hour: 2,
+    minute: 0
+  },
+  NASDAQ: {
     timeZone: 'Europe/Prague',
     hour: 2,
     minute: 0
@@ -144,7 +163,7 @@ function loadSettings() {
         currency: typeof savedExchange.currency === 'string'
           ? savedExchange.currency
           : defaults.currency,
-        tickerSuffix: id === 'NASDAQ' || id === 'NYSE'
+        tickerSuffix: id === 'NASDAQ' || id === 'NYSE' || id === 'NYSE_AMERICAN'
           ? ''
           : typeof savedExchange.tickerSuffix === 'string'
             ? savedExchange.tickerSuffix
@@ -591,7 +610,7 @@ async function getMarketTickers(
     const rawTickers = await getOfficialTickers(
       exchangeSettings.sourceUrl,
       exchangeSettings.tickerSuffix,
-      exchange === 'NASDAQ' ? 'Q' : exchange === 'NYSE' ? 'N' : null
+      EXCHANGE_DEFAULTS[exchange].listingExchange || null
     );
 
     const filteredTickers = [];
@@ -994,7 +1013,7 @@ function startScheduledAnalysisScheduler() {
   for (const exchange of Object.keys(SCHEDULED_ANALYSIS)) {
     scheduleNextScheduledAnalysis(exchange);
   }
-  console.log('Naplánované analýzy aktivní: NYSE, Euronext, LSE.');
+  console.log('Naplánované analýzy aktivní: NYSE, NYSE American, NASDAQ, Euronext, LSE.');
 }
 
 app.get('/api/results', (req, res) => {
@@ -1039,7 +1058,9 @@ app.post('/api/config', (req, res) => {
       [activeExchange]: {
         minMarketCap,
         currency,
-        tickerSuffix: activeExchange === 'NASDAQ' || activeExchange === 'NYSE'
+        tickerSuffix: activeExchange === 'NASDAQ' ||
+          activeExchange === 'NYSE' ||
+          activeExchange === 'NYSE_AMERICAN'
           ? ''
           : tickerSuffix,
         sourceUrl,

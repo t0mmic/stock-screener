@@ -51,8 +51,9 @@ On the first run, the application automatically creates a company list and analy
 ### Automatic nightly analyses
 
 When the server starts, it schedules a daily analysis at 02:00 Prague time for
-NYSE, Euronext, and LSE. If the server was not running at that time, the analysis
-runs when the server starts next. Each configuration is processed only once per day.
+NYSE, NYSE American, NASDAQ, Euronext, and LSE. If the server was not running at
+that time, the analysis runs when the server starts next. Each configuration is
+processed only once per day.
 
 Analyses run sequentially and write to one current results file per exchange and
 currency. Automatic scheduling can be disabled with
@@ -80,6 +81,7 @@ The analysis does not start automatically when the server starts. It starts only
 
 - NASDAQ: `https://nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt`
 - NYSE: `https://nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt`
+- NYSE American: `https://nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt`
 - LSE / XLON: `https://docs.londonstockexchange.com/reports/instruments/latest.json`
 - Euronext Paris: `https://live.euronext.com/en/product_directory/data/stocks-all-places/download?mics=XPAR`
 - JPX: `https://www.jpx.co.jp/english/markets/statistics-equities/misc/tvdivq0000001vg2-att/data_e.xlsx`
