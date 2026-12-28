@@ -472,20 +472,26 @@ function rowsToTickers(rows, tickerSuffix, listingExchange) {
   return [...new Set(tickers)];
 }
 
+function normalizeCurrencyValue(value, quoteCurrency, targetCurrency) {
+  const isPence = targetCurrency === 'GBP' &&
+    (quoteCurrency === 'GBp' || quoteCurrency === 'GBX');
+  return {
+    currency: isPence ? 'GBP' : quoteCurrency,
+    value: value == null ? value : isPence ? value / 100 : value
+  };
+}
+
 function normalizeMarketCap(quote, targetCurrency) {
   if (!quote?.marketCap) return null;
 
-  const quoteCurrency = quote.currency;
-  if (targetCurrency === 'GBP' && (quoteCurrency === 'GBp' || quoteCurrency === 'GBX')) {
-    return {
-      currency: 'GBP',
-      marketCap: quote.marketCap / 100
-    };
-  }
-
+  const normalized = normalizeCurrencyValue(
+    quote.marketCap,
+    quote.currency,
+    targetCurrency
+  );
   return {
-    currency: quoteCurrency,
-    marketCap: quote.marketCap
+    currency: normalized.currency,
+    marketCap: normalized.value
   };
 }
 
@@ -653,15 +659,28 @@ async function getMarketTickers(
   }
 }
 
-async function analyzeStock(symbol) {
+async function analyzeStock(
+  symbol,
+  targetCurrency = settings.exchangeSettings[settings.activeExchange].currency
+) {
   try {
     const quote = await yahooFinance.quoteSummary(symbol, {
       modules: ['financialData', 'defaultKeyStatistics', 'price']
     });
 
-    const currentPrice = quote.price?.regularMarketPrice;
+    const quoteCurrency = quote.price?.currency;
+    const normalizedPrice = normalizeCurrencyValue(
+      quote.price?.regularMarketPrice,
+      quoteCurrency,
+      targetCurrency
+    );
+    const currentPrice = normalizedPrice.value;
     const companyName = quote.price?.shortName || symbol;
-    const targetPrice = quote.financialData?.targetMeanPrice;
+    const targetPrice = normalizeCurrencyValue(
+      quote.financialData?.targetMeanPrice,
+      quoteCurrency,
+      targetCurrency
+    ).value;
     const peRatio = quote.defaultKeyStatistics?.forwardPE;
     const revenueGrowth = quote.financialData?.revenueGrowth;
 
@@ -709,6 +728,7 @@ async function analyzeStock(symbol) {
       symbol,
       name: companyName,
       price: currentPrice,
+      priceCurrency: normalizedPrice.currency,
       score,
       rsi: currentRSI ? Number(currentRSI.toFixed(1)) : null,
       pe: peRatio ? Number(peRatio.toFixed(1)) : null,
@@ -751,7 +771,7 @@ async function runScreenerProcess({
     state.status = `Analyzuji [${i + 1}/${tickers.length}]: ${symbol}`;
     state.progress = Math.round(((i + 1) / tickers.length) * 100);
 
-    const data = await analyzeStock(symbol);
+    const data = await analyzeStock(symbol, exchangeSettings.currency);
     if (!shouldContinue()) return false;
 
     if (data) {
