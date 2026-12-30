@@ -110,7 +110,9 @@ const DEFAULT_SETTINGS = {
           minScore: 50,
           maxRsi: '',
           maxPe: '',
-          minUpside: ''
+          minUpside: '',
+          minPrice: '',
+          maxPrice: ''
         }
       }
     ])
@@ -178,7 +180,9 @@ function loadSettings() {
           minScore: Number(savedExchange.analysisFilters?.minScore) || 50,
           maxRsi: savedExchange.analysisFilters?.maxRsi ?? '',
           maxPe: savedExchange.analysisFilters?.maxPe ?? '',
-          minUpside: savedExchange.analysisFilters?.minUpside ?? ''
+          minUpside: savedExchange.analysisFilters?.minUpside ?? '',
+          minPrice: savedExchange.analysisFilters?.minPrice ?? '',
+          maxPrice: savedExchange.analysisFilters?.maxPrice ?? ''
         }
       };
     }
@@ -1089,7 +1093,9 @@ app.post('/api/config', (req, res) => {
           minScore: Number(analysisFilters.minScore) || 50,
           maxRsi: analysisFilters.maxRsi ?? '',
           maxPe: analysisFilters.maxPe ?? '',
-          minUpside: analysisFilters.minUpside ?? ''
+          minUpside: analysisFilters.minUpside ?? '',
+          minPrice: analysisFilters.minPrice ?? '',
+          maxPrice: analysisFilters.maxPrice ?? ''
         }
       }
     }
@@ -1113,7 +1119,9 @@ app.post('/api/filters', (req, res) => {
     minScore: Number(analysisFilters.minScore) || 50,
     maxRsi: analysisFilters.maxRsi ?? '',
     maxPe: analysisFilters.maxPe ?? '',
-    minUpside: analysisFilters.minUpside ?? ''
+    minUpside: analysisFilters.minUpside ?? '',
+    minPrice: analysisFilters.minPrice ?? '',
+    maxPrice: analysisFilters.maxPrice ?? ''
   };
   if (!IS_SERVERLESS) {
     fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2));
